@@ -1,3 +1,49 @@
+VinsPDF 0.31 validation - 10 December 2026
+
+User documents were tested locally and remain private and unchanged.
+
+Text editing: numbered/bulleted lists, hanging continuations, prose reflow,
+independent table cells, mixed fonts/colours, exact saved logical breaks/styles,
+repeated automatic updates, failed-update rollback and one-session undo/redo.
+UI checks exercise font/colour/alignment/spacing, caret/camera preservation,
+automatic saving, deletion/restoration, leading blank lines and panel closure.
+
+A013 updated frame: all 14 pages retain text and appearance after preparation.
+Heading/table edits, undo/redo, save/reopen and re-selection pass; other 11 pages
+are unchanged. Local preparation rewrite 207 ms; first editable page 560 ms;
+save/reopen 159 ms. These are local observations, not speed guarantees.
+A013 clipboard: complete native heading copies, saves and reopens editable;
+source saved appearance and original file hash remain unchanged.
+
+HTM0301 Part A 2022: all 213 pages unchanged by preparation. A real 542-character
+paragraph on physical page 21 / label 5 retains text/colours on edit/save/reopen;
+undo/redo passes. The other 212 pages are pixel-identical. Existing PDFium glyph
+spacing/antialias differences can remain on the regenerated edited page.
+
+Large drawing render checks used available local copies: A012 54.6 MB and A014
+62.7 MB (GA_rev1). All pages rendered successfully. Native open 8.58/1.58 ms,
+first page at 1400 px 2004/1823 ms, zoom viewport 635/935 ms respectively.
+These include cache effects and concurrent test load; not cold-start benchmarks.
+
+Clipboard: text/image groups, cross-document and rotated-page paste, resource
+isolation, colliding embedded font subsets, cut undo/redo and native text-input
+shortcuts. Saved/reopened destination remains editable; source is unchanged.
+Password: missing/wrong/correct and Unicode credentials, retry/cancel prompt,
+nested text preparation, edit/save/reopen, retained user/owner passwords and
+permissions, protected compression/extraction/flattening/reordering, and no-copy
+inline controls. Fixture passwords are synthetic and public.
+Print: computed printable-area coverage, portrait/landscape, aspect ratio and
+asymmetric hard margins verified by rendered borders. No physical print job sent.
+Blank documents and window detach/merge preserve pending text and undo state.
+Separate-launch routing survives closing the initial window and stalled clients.
+
+Existing 0.25-0.30 engine checks and seven shutdown/save/cancel cases pass.
+Installer checks use an isolated local folder. GitHub's clean Windows runner
+also checks full install, PDF associations/icons, in-place update and uninstall
+before publishing. These are not exhaustive printer, high-DPI or monitor tests.
+
+Previous release validation follows:
+
 VinsPDF 0.30 validation - 22 November 2026
 
 User documents were tested locally; none are included in this repository.

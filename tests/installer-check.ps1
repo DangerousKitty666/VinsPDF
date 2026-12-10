@@ -29,6 +29,14 @@ $fixture = Join-Path $PSScriptRoot 'nested-fixture.pdf'
 $check = Start-Process -FilePath $exe -ArgumentList ('--v030-engine-test "' + $testFolder + '" "' + $fixture + '"') -Wait -PassThru -WindowStyle Hidden
 Get-Content (Join-Path $testFolder 'engine-030.txt')
 if ($check.ExitCode -ne 0) { throw 'Installed nested text editing failed' }
+$fixture = Join-Path $PSScriptRoot 'nested-fixture.pdf'
+$check = Start-Process -FilePath $exe -ArgumentList ('--v031-password-test "' + $testFolder + '/password" "' + $fixture + '"') -Wait -PassThru -WindowStyle Hidden
+Get-Content (Join-Path $testFolder 'password/password-031.txt')
+if ($check.ExitCode -ne 0) { throw 'Installed protected-document checks failed' }
+$fixture = Join-Path $PSScriptRoot 'paragraph-fixture.pdf'
+$check = Start-Process -FilePath $exe -ArgumentList ('--v031-workflow-test "' + $testFolder + '/workflow" "' + $fixture + '"') -Wait -PassThru -WindowStyle Hidden
+Get-Content (Join-Path $testFolder 'workflow/workflow-031.txt')
+if ($check.ExitCode -ne 0) { throw 'Installed print/blank/window checks failed' }
 $process = Start-Process -FilePath (Join-Path $root 'unins000.exe') -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru -WindowStyle Hidden
 if ($process.ExitCode -ne 0) { throw 'Uninstall failed' }
 if (Test-Path -LiteralPath 'HKCU:/Software/Classes/VinsPDF.Document') { throw 'Uninstall retained own association' }

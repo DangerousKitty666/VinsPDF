@@ -1,12 +1,18 @@
-VinsPDF 0.30 — 22 November 2026
+VinsPDF 0.31 — 10 December 2026
 
-Install VinsPDF-Setup-0.30.exe, or choose About > Check for updates. Setup installs
+Install VinsPDF-Setup-0.31.exe, or choose About > Check for updates. Setup installs
 per user with PDF associations, shortcuts and uninstall. Updates replace the
 installed app after download verification.
 
 Viewing
 - Click the original Home logo, + or Ctrl+O to open. Tabs have filename tooltips
   and an x; drag a tab outside the strip to move it into a separate window.
+  Drag a tab onto another VinsPDF window to combine them, or choose Tools >
+  Merge all windows here. Pending edits and undo history stay with each tab.
+- Ctrl+N or File > New blank document creates A4/A3/Letter pages, with portrait
+  or landscape orientation and 1-100 pages. The first save asks for a filename.
+- Protected PDFs prompt for a password. Incorrect passwords can be retried;
+  Cancel returns to Home. Passwords are retained only for the open session.
 - Layout: single/two pages. F11: full screen. F9: left thumbnails. PAGES » opens
   a translucent three-column, three-row overview beside the button. Select a page or click
   outside to dismiss it.
@@ -35,8 +41,11 @@ Editing
 - Double-click existing text or add text to type on the page. The thinner blue
   frame resizes. Font/text: family, size, bold/italic/underline/strike, colour and
   left/centre/right/justified alignment. Spacing sets characters, lines and
-  paragraph gaps. Apply / Ctrl+Enter commits; Esc cancels. Marker and list controls
-  are removed. Font family, size, colour, bold and italic runs are retained.
+  paragraph gaps. Changes apply automatically after a short typing pause. Click
+  outside, Ctrl+Enter or Esc finishes the text session; Ctrl+S saves the PDF.
+  A finished session takes one document undo step. Font family, size, colour,
+  bold, italic, underline and strike-through runs are retained. List items and
+  explicit paragraph breaks are preserved; continuations keep their indentation.
   Select part of the text to format that selection. An unavailable PDF font is
   substituted with an installed supported font; exact font metrics can differ.
   Regenerating an edited page can also change original glyph spacing/kerning.
@@ -46,6 +55,10 @@ Editing
   Text reflows inside that box; unrelated boxes/pages do not automatically move.
   Turn off Recognise paragraphs for individual objects. Recognition is geometric
   and cannot perfectly infer every PDF's structure.
+- Ctrl+C/Ctrl+X/Ctrl+V copy, cut and paste selected text/image objects, including
+  between documents. Pasted text remains editable; Ctrl+Z undoes cut or paste.
+  Text inputs keep their normal text clipboard behaviour. Plain text and images
+  from other applications can also be pasted.
 - Images: PNG/JPEG/BMP/TIFF. Grid updates live and is neither exported nor snapped.
   Headers/footers and named editor layers remain available. Layer names persist;
   visibility/locks are session aids, and saved PDFs include non-deleted groups.
@@ -77,7 +90,8 @@ Tools and saving
   Fast and Thorough are lossless options. Thorough/Strong can take minutes on
   large PDFs. Already compressed files may barely shrink; the smaller valid result
   is kept. Strong does not rasterise pages.
-- Print / Ctrl+P opens printer settings; pages fit the paper margins.
+- Print / Ctrl+P opens printer settings; pages fill the printer's printable
+  area with their proportions preserved. Orientation follows each PDF page.
 - Ctrl+S offers an edited copy on the first ordinary save; Ctrl+Shift+S is Save As.
   Organise > Save later explicitly targets the original. Closing changed tabs
   offers Save/Don't save/Cancel (Yes/No/Cancel for deferred organisation), including
@@ -85,12 +99,20 @@ Tools and saving
   the PDF and clears undo history. Toolbar rotation is view-only; component and
   Organise rotations are saved.
 
+Protected documents
+- Saving, organising, extracting and PDF exports retain the original encryption
+  and passwords. Editing, copying and printing follow the PDF permissions; an
+  owner password can grant additional rights. Image exports are allowed only
+  when copying is permitted, and image files do not have PDF encryption.
+- Combining protected PDFs is not supported. Passwords containing a newline or
+  NUL can be viewed if PDFium supports them, but cannot use QPDF editing tools.
+
 Scope and privacy
 Windows 10/11 x64, .NET Framework 4.8. PDFium and QPDF run locally; no Python or
 browser is installed. QPDF starts only for relevant document tools. Only Check
-for updates contacts GitHub; documents are not uploaded. Password entry, OCR,
-and form-field editing are not included. Inline text
-approximates font metrics; the final render after Apply shows spacing/rotation.
+for updates contacts GitHub; documents are not uploaded. OCR and form-field
+editing are not included. Inline text approximates font metrics; the final render
+after finishing the text session shows spacing/rotation.
 The shared viewer raster cache is 96 MB; native pages, tabs and undo add memory.
 Complex first renders still take time. App and installer are unsigned.
 This software is based in part on the work of the Independent JPEG Group.

@@ -53,6 +53,38 @@ jobs:
             Get-Content ("work/lifecycle/palette-" + $case + ".txt")
             if ($test.ExitCode -ne 0) { throw ("Palette lifecycle failed: " + $case) }
           }
+      - name: Test editable clipboard objects and text input
+        shell: pwsh
+        run: |
+          $test = Start-Process ./VinsPDF.exe -ArgumentList '--v031-clipboard-test work/clipboard031 tests/clipboard-fixture.pdf tests/clipboard-subset-source.pdf tests/clipboard-subset-target.pdf' -Wait -PassThru -WindowStyle Hidden
+          Get-Content work/clipboard031/clipboard-031.txt
+          if ($test.ExitCode -ne 0) { throw 'Editable clipboard, font resources or saved appearance failed' }
+          $test = Start-Process ./VinsPDF.exe -ArgumentList '--palette-lifecycle-test work/clipboard-ui031 tests/clipboard-fixture.pdf clipboard031' -Wait -PassThru -WindowStyle Hidden
+          Get-Content work/clipboard-ui031/palette-clipboard031.txt
+          if ($test.ExitCode -ne 0) { throw 'Clipboard UI or native text input shortcuts failed' }
+      - name: Test text layout and automatic editing
+        shell: pwsh
+        run: |
+          $test = Start-Process ./VinsPDF.exe -ArgumentList '--v031-text-test work/text031 tests/text-layout-fixture.pdf' -Wait -PassThru -WindowStyle Hidden
+          Get-Content work/text031/text-editing-031.txt
+          if ($test.ExitCode -ne 0) { throw 'Text layout, lists or saved formatting failed' }
+          $test = Start-Process ./VinsPDF.exe -ArgumentList '--v031-live-test work/live031' -Wait -PassThru -WindowStyle Hidden
+          Get-Content work/live031/live-engine-031.txt
+          if ($test.ExitCode -ne 0) { throw 'Automatic text updates or undo failed' }
+          foreach ($case in @('autotext031','logicaltext031','wraptext031','shellkeys031')) {
+            $test = Start-Process ./VinsPDF.exe -ArgumentList ("--palette-lifecycle-test work/text-ui031 tests/text-layout-fixture.pdf " + $case) -Wait -PassThru -WindowStyle Hidden
+            Get-Content ("work/text-ui031/palette-" + $case + ".txt")
+            if ($test.ExitCode -ne 0) { throw ("Text editor UI failed: " + $case) }
+          }
+      - name: Test protected documents and document workflows
+        shell: pwsh
+        run: |
+          $test = Start-Process ./VinsPDF.exe -ArgumentList '--v031-password-test work/password031 tests/nested-fixture.pdf' -Wait -PassThru -WindowStyle Hidden
+          Get-Content work/password031/password-031.txt
+          if ($test.ExitCode -ne 0) { throw 'Password opening, permissions or encryption-preserving saving failed' }
+          $test = Start-Process ./VinsPDF.exe -ArgumentList '--v031-workflow-test work/workflow031 tests/paragraph-fixture.pdf' -Wait -PassThru -WindowStyle Hidden
+          Get-Content work/workflow031/workflow-031.txt
+          if ($test.ExitCode -ne 0) { throw 'Print sizing, blank documents or window merging failed' }
       - name: Prepare verified installer compiler
         shell: pwsh
         run: |

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Drawing;
 using System.IO;
 using System.Linq;
@@ -29,35 +29,46 @@ internal sealed partial class MainForm {
     ToolStripButton EditorButton(string text,string tip,Action action) { var b=new ToolStripButton(text) { ToolTipText=tip,ForeColor=ForeColor,Padding=new Padding(2,0,2,0) }; b.Click+=delegate { action(); }; bar.Items.Add(b); return b; }
     void UpdateEditorTools() {
         if(editToggle==null||closing||IsDisposed||Disposing)return;
-        bool available=sizes!=null && !editBusy;
+        bool available=sizes!=null && !editBusy && !preparingEditor;
         foreach(var tool in documentTools)tool.Enabled=available; pages.Enabled=available;
-        editToggle.Enabled=available; editToggle.Checked=canvas.Editing; saveButton.Enabled=available;
+        editToggle.Enabled=sizes!=null&&!editBusy; editToggle.Checked=canvas.Editing; saveButton.Enabled=available;
         addText.Visible=addImage.Visible=editText.Visible=undoButton.Visible=redoButton.Visible=false;
-        if(HasPalette){palette.SetBusy(editBusy);if(!canvas.Editing){palette.Hide();editorDock.Visible=false;}}
+        if(HasPalette){palette.SetBusy(editBusy||preparingEditor);if(!canvas.Editing){palette.Hide();editorDock.Visible=false;}}
         addText.Enabled=addImage.Enabled=available;
         editText.Enabled=available && canvas.Selected!=null && canvas.Selected.Kind==1;
         undoButton.Enabled=available && editorState.CanUndo; redoButton.Enabled=available && editorState.CanRedo;
-        canvas.Enabled=!editBusy;
+        canvas.Enabled=!editBusy&&!preparingEditor;
     }
     void ToggleEditing() {
+        if(!documentCanEdit031){DarkMessage.Show(TopLevelControl as Form??this,"Editing is restricted by this PDF. Open it with its owner password to edit.","Protected PDF");return;}
         if(sizes==null || editBusy || !FinishInline())return;
         if(!canvas.Editing && twoPages)SetTwoPages(false);
-        canvas.MarkMode=false;markButton.Checked=false;canvas.Editing=!canvas.Editing; canvas.ClearObjects();
-        if(canvas.Editing) { rotations[pageIndex]=0; Navigate(pageIndex); status.Text="Edit · Select a region · Drag selection handles to transform · Double-click text to edit"; }
+        CancelEditorPreparation();canvas.MarkMode=false;markButton.Checked=false;canvas.Editing=!canvas.Editing; canvas.ClearObjects();
+        if(canvas.Editing) { rotations[pageIndex]=0; Navigate(pageIndex); }
         else { canvas.Cursor=Cursors.Hand;LoadMarkGlyphs(); status.Text="View · Drag text to select · Ctrl+C copies · Middle-drag pans"; }
         if(canvas.Editing)ShowPalette(); else if(HasPalette){palette.Hide();editorDock.Visible=false;}
         UpdateEditorTools(); canvas.Focus();
     }
     void LoadEditObjects(int selectedId) {
         if(sizes==null || !canvas.Editing)return;
-        int token=generation,index=pageIndex;
+        int token=generation,index=pageIndex,request=++editorLoadRequest;
+        canvas.ClearObjects();SetPreparingEditor(true);worker.ClearIdle();
         worker.Command(delegate(PdfEngine engine) {
-            try { EditState state=engine.GetObjects(index); Post(delegate { if(token!=generation || index!=pageIndex || !canvas.Editing)return; editorState=state; canvas.SetObjects(state,selectedId);RefreshLayers(); UpdateEditorTools(); },null); }
-            catch(Exception ex) { string message=ex.Message; Post(delegate { if(token==generation)status.Text="Could not prepare editing: "+message; },null); }
+            if(token!=generation||request!=editorLoadRequest)return;
+            try { EditState state=engine.GetObjects(index); Post(delegate {
+                if(token!=generation||request!=editorLoadRequest||index!=pageIndex||!canvas.Editing)return;
+                editorState=state;canvas.SetObjects(state,selectedId);SetPreparingEditor(false);RefreshLayers();
+                status.Text="Editor ready · Select a region · Double-click text to edit";
+            },null); }
+            catch(Exception ex) { string message=ex.Message; Post(delegate {
+                if(token!=generation||request!=editorLoadRequest)return;
+                canvas.Editing=false;SetPreparingEditor(false);canvas.ClearObjects();UpdateEditorTools();
+                status.Text="Could not prepare editor: "+message+" · Click Edit to retry";
+            },null); }
         });
     }
     void ApplyEdit(Func<PdfEngine,int> change,int[] keepSelection=null) {
-        if(sizes==null || editBusy)return;
+        if(sizes==null || editBusy || preparingEditor)return;
         editBusy=true; viewVersion++; debounce.Stop(); UpdateEditorTools(); int index=pageIndex,token=generation;
         bool editing=canvas.Editing;UndoView before=canvas.CaptureView(index,editorState);status.Text="Applying edit…";
         worker.Command(delegate(PdfEngine engine) {
@@ -87,6 +98,7 @@ internal sealed partial class MainForm {
     }
     void TogglePaletteFloat(){ShowPalette();}
     void PaletteCommand(string command) {
+        if(preparingEditor && command!="close")return;
         if(editBusy||closing||IsDisposed||Disposing||!HasPalette)return;
         switch(command){
             case "close":ToggleEditing();break;case "float":TogglePaletteFloat();break;
@@ -95,22 +107,25 @@ internal sealed partial class MainForm {
             case "hand":if(!FinishInline())return;canvas.SetTool(2);palette.Mode(2);break;
             case "addtext":EditText(null);break;case "image":if(FinishInline())ImportImage();break;
             case "edittext":EditText(canvas.CombinedSelection());break;
-            case "undo":if(FinishInline())UndoEditor(false);break;case "redo":if(FinishInline())UndoEditor(true);break;
+            case "undo":if(inlineText!=null){if(inlineText.CanUndo){int version=inlineVersion;inlineText.Undo();if(version==inlineVersion)InlineChanged031();}}else UndoEditor(false);break;case "redo":if(inlineText!=null){if(inlineText.CanRedo){int version=inlineVersion;inlineText.Redo();if(version==inlineVersion)InlineChanged031();}}else UndoEditor(true);break;
             case "delete":if(FinishInline())DeleteSelection();break;
             
             case "colour":palette.ChooseColour();break;
             case "layerassign":case "layerremove":case "layerrename":case "layervisibility":case "layerlock":case "layerselect":LayerCommand(command);break;
             case "gridapply":palette.ApplyGrid(canvas);break;
-            case "stylepreview":textStyle=palette.Style;UpdateInlineFont();break;
+            case "stylepreview":
+                var chosenStyle=palette.Style;
+                if(inlineText==null){var chosen=canvas.CombinedSelection();if(chosen!=null&&chosen.Kind==1){BeginInline(chosen);if(inlineText!=null)inlineText.SelectAll();}}
+                textStyle=chosenStyle;UpdateInlineFont();break;
             case "fontapply":case "spacingapply":textStyle=palette.Style;if(inlineText!=null)CommitInline();else{var selected=canvas.CombinedSelection();if(selected!=null&&selected.Kind==1)ApplyText(selected,selected.Text,textStyle);}break;
-            case "canceltext":CancelInline();break;
+            case "canceltext":FinishInline();break;
             case "rotateapply":if(FinishInline())RotateSelected(palette.Rotation);break;
             case "headerapply":if(!FinishInline())return;bool all=palette.AllPages;string h=palette.Header,f=palette.Footer;float margin=palette.MarginMm;int alignment=palette.Alignment;TextStyle style=palette.Style;if(string.IsNullOrWhiteSpace(h)&&string.IsNullOrWhiteSpace(f))return;ApplyEdit(delegate(PdfEngine e){e.AddHeaderFooter(pageIndex,all,h,f,style,margin,alignment);return -1;});break;
         }
     }
     void DeleteSelection(){var selected=canvas.CombinedSelection();if(selected!=null)ApplyEdit(delegate(PdfEngine e){e.DeleteObjects(pageIndex,selected.Ids);return -1;});}
     void ImportImage() {
-        if(sizes==null || !canvas.Editing || editBusy)return;
+        if(sizes==null || !canvas.Editing || editBusy || preparingEditor)return;
         using(var dialog=new OpenFileDialog { Filter="Images|*.png;*.jpg;*.jpeg;*.bmp;*.tif;*.tiff",Title="Import image" }) {
             if(dialog.ShowDialog(this)!=DialogResult.OK)return;
             string path=dialog.FileName;
@@ -129,14 +144,14 @@ internal sealed partial class MainForm {
     public bool CanCloseDocument(){return ConfirmDiscard();}
     bool ConfirmDiscard() {
         if(editBusy) { status.Text="Please wait for the current edit or save to finish."; return false; }
-        if(!dirty&&inlineText==null)return true;
+        if(!dirty){if(inlineText!=null&&!FinishInline())return false;return true;}
         using(var dialog=new SaveChangesDialog(Path.GetFileName(currentPath),structurePending)){var answer=dialog.ShowDialog(TopLevelControl as Form??this);if(answer==DialogResult.No){CancelInline();return true;}if(answer!=DialogResult.Yes)return false;}
         string target=currentPath;
         if(!savedOnce)using(var picker=new SaveFileDialog{Filter="PDF document|*.pdf",Title="Save changes",FileName=Path.GetFileNameWithoutExtension(currentPath)+"-edited.pdf",InitialDirectory=Path.GetDirectoryName(currentPath),OverwritePrompt=true,AddExtension=true,DefaultExt="pdf"}){if(picker.ShowDialog(TopLevelControl as Form??this)!=DialogResult.OK)return false;target=picker.FileName;}
         return SaveBeforeClose(target);
     }
     void SaveEdited(bool saveAs) {
-        if(sizes==null || editBusy || !FinishInline())return;
+        if(sizes==null || editBusy || preparingEditor || !FinishInline())return;
         string target=currentPath;
         if(saveAs || !savedOnce) {
             using(var dialog=new SaveFileDialog { Filter="PDF document|*.pdf",Title="Save edited PDF",FileName=Path.GetFileNameWithoutExtension(currentPath)+"-edited.pdf",InitialDirectory=Path.GetDirectoryName(currentPath),OverwritePrompt=true,AddExtension=true,DefaultExt="pdf" }) {
@@ -151,12 +166,14 @@ internal sealed partial class MainForm {
         worker.Command(delegate(PdfEngine engine) {
             try { engine.SaveCopy(path); Post(delegate {
                 if(token!=generation)return; currentPath=path;uiHiddenLayers.Clear();uiLockedLayers.Clear(); dirty=false;structurePending=false;ClearUndoViews(); editBusy=false; savedOnce=true; editorState=new EditState();
-                ClearImages(); canvas.ClearObjects(); UpdateDocumentTitle(); UpdateEditorTools(); LoadEditObjects(-1); RequestRender(); status.Text="Saved · "+Path.GetFileName(path);
+                ClearImages(); canvas.ClearObjects(); UpdateDocumentTitle(); UpdateEditorTools(); LoadEditObjects(-1); RequestRender(); if(!preparingEditor)status.Text="Saved · "+Path.GetFileName(path);
             },null); }
             catch(Exception ex) { string message=ex.Message; Post(delegate { if(token!=generation)return; editBusy=false; ClearUndoViews(); canvas.ClearObjects(); editorState=new EditState(); UpdateEditorTools(); LoadEditObjects(-1); RequestRender(); DarkMessage.Show(this,message,"Save failed",MessageBoxButtons.OK,MessageBoxIcon.Warning); },null); }
         });
     }
     bool EditorShortcut(Keys key) {
+        if(ClipboardShortcut031(key))return true;
+        if(key==(Keys.Control|Keys.N)){NewBlankDocument();return true;}
         if(key==(Keys.Control|Keys.O)) { ChooseFile(); return true; }
         if(key==(Keys.Control|Keys.W)) { if(CloseTab!=null)CloseTab();else if(ConfirmDiscard())CloseDocument(); return true; }
         if(key==(Keys.Control|Keys.S)) { SaveEdited(false); return true; }

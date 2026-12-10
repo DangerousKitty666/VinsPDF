@@ -7,7 +7,7 @@ using System.Windows.Forms;
 namespace VinsPDF {
 internal sealed partial class PageCanvas {
  public int ToolMode; public void SetTool(int mode){ToolMode=mode;SelectTool=mode!=2;Cursor=mode==0?Cursors.Cross:mode==1?Cursors.SizeAll:Cursors.Hand;Invalidate();}
- public bool InlineActive;
+ public bool InlineActive;public Func<bool> FinishTextRequested;
  public bool Editing,SelectTool=true,HighlightObjects=true,GroupLines=true,GridVisible,SnapGrid;
  public float GridMm=10; public int GridAlpha=65;
  public List<EditObject> Objects=new List<EditObject>(),Selection=new List<EditObject>(); public EditObject Selected;
@@ -26,11 +26,11 @@ internal sealed partial class PageCanvas {
  }
  public PointF Normalized(Point pt) {Rectangle p=PageRectangle;return new PointF((pt.X-p.X)/(float)p.Width,(pt.Y-p.Y)/(float)p.Height);}
  Rectangle ScreenRect(RectangleF b) {Rectangle p=PageRectangle;return Rectangle.Round(new RectangleF(p.X+b.X*p.Width,p.Y+b.Y*p.Height,b.Width*p.Width,b.Height*p.Height));}
- internal Rectangle SelectionRect(RectangleF b){Rectangle r=ScreenRect(b);if(r.Height<24)r.Inflate(0,(24-r.Height+1)/2);if(r.Width<24)r.Inflate((24-r.Width+1)/2,0);return r;}
+ internal Rectangle SelectionRect(RectangleF b){Rectangle r=ScreenRect(b);r.Inflate(5,5);if(r.Height<24)r.Inflate(0,(24-r.Height+1)/2);if(r.Width<24)r.Inflate((24-r.Width+1)/2,0);return r;}
  Point[] HandlePoints(RectangleF b) {Rectangle r=SelectionRect(b);int mx=(r.Left+r.Right)/2,my=(r.Top+r.Bottom)/2;return new[]{new Point(r.Left,r.Top),new Point(mx,r.Top),new Point(r.Right,r.Top),new Point(r.Right,my),new Point(r.Right,r.Bottom),new Point(mx,r.Bottom),new Point(r.Left,r.Bottom),new Point(r.Left,my)};}
  int HitHandle(RectangleF b,Point pt) {var points=HandlePoints(b);for(int i=0;i<8;i++)if(new Rectangle(points[i].X-6,points[i].Y-6,12,12).Contains(pt))return i;return -1;}
  bool EditMouseDown(MouseEventArgs e) {
-  if(InlineActive)return true;
+  if(InlineActive&&(FinishTextRequested==null||!FinishTextRequested()))return true;
   if(!Editing||!SelectTool||e.Button!=MouseButtons.Left||(ModifierKeys&Keys.Alt)!=0)return false;
   moving=CombinedSelection();bool special=moving!=null&&HitSelectionControl(moving.Bounds,e.Location);if(ToolMode==0&&!special){if(e.Clicks==2){var hit=Objects.Where(o=>o.Kind==1&&!o.Locked&&ScreenRect(o.Bounds).Contains(e.Location)).OrderBy(o=>o.Bounds.Width*o.Bounds.Height).FirstOrDefault();if(hit!=null&&TextEditRequested!=null)TextEditRequested(hit);return true;}if((ModifierKeys&Keys.Shift)==0)Selection.Clear();Selected=null;marquee=true;objectStart=marqueeEnd=e.Location;Capture=true;NotifySelection();return true;}
   moving=CombinedSelection();if(moving==null)return true;
@@ -69,8 +69,8 @@ internal sealed partial class PageCanvas {
  void PaintSelection(Graphics g) {
   Rectangle page=PageRectangle;var state=g.Save();g.SetClip(page);
   if(GridVisible){float step=GridMm*72/25.4f*(float)Scale;if(step>=4)using(var pen=new Pen(Color.FromArgb(GridAlpha,30,130,185))){for(float x=page.Left;x<page.Right;x+=step)g.DrawLine(pen,x,page.Top,x,page.Bottom);for(float y=page.Top;y<page.Bottom;y+=step)g.DrawLine(pen,page.Left,y,page.Right,y);}}
-  if(Editing&&HighlightObjects)using(var pen=new Pen(Color.FromArgb(85,20,125,200)))foreach(var o in Objects){Rectangle r=ScreenRect(o.Bounds);if(r.IntersectsWith(ClientRectangle)&&r.Width>0&&r.Height>0)g.DrawRectangle(pen,r);}
-  g.Restore(state);if(!Editing)return;
+  if(Editing&&HighlightObjects)using(var pen=new Pen(Color.FromArgb(65,20,125,200)))foreach(var o in Objects){Rectangle r=ScreenRect(o.Bounds);r.Inflate(3,3);if(r.IntersectsWith(ClientRectangle)&&r.Width>0&&r.Height>0)g.DrawRectangle(pen,r);}
+  g.Restore(state);if(!Editing||InlineActive)return;
   if(marquee){Rectangle r=Rectangle.FromLTRB(Math.Min(objectStart.X,marqueeEnd.X),Math.Min(objectStart.Y,marqueeEnd.Y),Math.Max(objectStart.X,marqueeEnd.X),Math.Max(objectStart.Y,marqueeEnd.Y));using(var brush=new SolidBrush(Color.FromArgb(40,30,160,255)))g.FillRectangle(brush,r);using(var pen=new Pen(Color.DeepSkyBlue)){pen.DashStyle=DashStyle.Dash;g.DrawRectangle(pen,r);}}
   var selection=CombinedSelection();if(selection==null)return;RectangleF box=objectDrag?dragBounds:selection.Bounds;Rectangle bounds=SelectionRect(box);
   using(var pen=new Pen(Color.White,2))g.DrawRectangle(pen,bounds);using(var pen=new Pen(Color.Black,1)){pen.DashStyle=DashStyle.Dash;g.DrawRectangle(pen,bounds);}

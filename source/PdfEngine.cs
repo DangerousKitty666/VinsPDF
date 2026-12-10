@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -17,14 +17,17 @@ internal sealed partial class PdfEngine : IDisposable {
     public int Count { get { return Sizes == null ? 0 : Sizes.Length; } }
     internal static readonly object NativeGate=new object();static int users;bool disposed;
     public PdfEngine() {lock(NativeGate){if(users++==0)Native.FPDF_InitLibrary();}}
-    public void Open(string path) {
+    public void Open(string path,string password=null) {
         Close(); openedFile=path;groupsPrepared=false;
         byte[] utf8 = Encoding.UTF8.GetBytes(path + "\0");
-        document = Native.FPDF_LoadDocument(utf8, null);
+        byte[] secret=password==null?null:Encoding.UTF8.GetBytes(password+"\0");
+        try{document=Native.FPDF_LoadDocument(utf8,secret);}finally{if(secret!=null)Array.Clear(secret,0,secret.Length);}
         if (document == IntPtr.Zero) {
             uint code = Native.FPDF_GetLastError();
-            throw new IOException(code == 4 ? "This PDF needs a password. Password-protected files are not supported in this prototype." : "Could not open this PDF (error " + code + "). The file may be damaged or unavailable.");
+            if(code==4)throw new PdfPasswordException031();
+            throw new IOException("Could not open this PDF (error " + code + "). The file may be damaged or unavailable.");
         }
+        password031=password==null?null:Encoding.UTF8.GetBytes(password);permissions031=Native.FPDF_GetDocPermissions(document);protected031=Native.FPDF_GetSecurityHandlerRevision(document)>=0;
         int count = Native.FPDF_GetPageCount(document);
         if (count < 1) throw new IOException("This PDF has no pages.");
         Sizes = new SizeF[count];
@@ -82,7 +85,7 @@ internal sealed partial class PdfEngine : IDisposable {
         foreach(IntPtr p in pages.Values) Native.FPDF_ClosePage(p);
         pages.Clear(); recent.Clear(); Sizes=null;
         if(document!=IntPtr.Zero) Native.FPDF_CloseDocument(document);
-        document=IntPtr.Zero;
+        document=IntPtr.Zero;ClearPassword031();
     }
     public void Dispose() {lock(NativeGate){if(disposed)return;disposed=true;Close();CleanupScratch();if(--users==0)Native.FPDF_DestroyLibrary();}}
 }

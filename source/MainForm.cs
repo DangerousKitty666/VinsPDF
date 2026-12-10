@@ -74,6 +74,7 @@ internal sealed partial class MainForm : DarkWindow {
         var renderer=new DarkRenderer(); renderer.RoundedEdges=false;
         var menu=new MenuStrip { BackColor=BackColor,ForeColor=ForeColor,Renderer=renderer,Padding=new Padding(8,2,0,2) };
         var file=new ToolStripMenuItem("&File");
+        file.DropDownItems.Add(Item("&New blank document…",NewBlankDocument,Keys.Control|Keys.N));
         file.DropDownItems.Add(Item("&Open PDF…",delegate { ChooseFile(); },Keys.Control|Keys.O));
         file.DropDownItems.Add(Item("&Close document",delegate { if(CloseTab!=null)CloseTab();else if(ConfirmDiscard())CloseDocument(); },Keys.Control|Keys.W));
         file.DropDownItems.Add(Item("&Save",delegate { SaveEdited(false); },Keys.Control|Keys.S));
@@ -86,7 +87,7 @@ internal sealed partial class MainForm : DarkWindow {
         view.DropDownItems.Add(Item("&Actual size",delegate { canvas.ActualSize(); },Keys.Control|Keys.D1));
         view.DropDownItems.Add(Item("&Page thumbnails",ToggleThumbnails,Keys.F9));
         var help=new ToolStripMenuItem("&Help");
-        help.DropDownItems.Add(Item("Controls & about",delegate { DarkMessage.Show(this,"VinsPDF 0.30 · Viewer + editor\n\nCtrl+O Open · Ctrl+S Save · Ctrl+Shift+S Save As\nCtrl+E Edit mode · Ctrl+Z Undo · Ctrl+Y Redo\nCtrl+0 Fit page · Ctrl+2 Fit width · F9 Thumbnails · F11 Full screen · Ctrl+F Search\nCtrl+wheel Zoom · Middle-drag or Alt+drag Pan\n\nEdit: select text or an image. Drag its centre handle to move.\nDrag the corner to resize; Shift allows free proportions.\nDouble-click text to edit. Delete removes the selection.\nText blocks are recognised geometrically. Ordinary nested text groups can be edited.\nToolbar rotation changes the view. Selection rotation is saved.\nInline text: Ctrl+Enter applies; Esc cancels.","VinsPDF",MessageBoxButtons.OK,MessageBoxIcon.Information); },Keys.None));
+        help.DropDownItems.Add(Item("Controls & about",delegate { DarkMessage.Show(this,"VinsPDF 0.31 · Viewer + editor\n\nCtrl+N New blank · Ctrl+O Open · Ctrl+S Save · Ctrl+Shift+S Save As\nCtrl+E Edit mode · Ctrl+Z Undo · Ctrl+Y Redo\nCtrl+0 Fit page · Ctrl+2 Fit width · F9 Thumbnails · F11 Full screen · Ctrl+F Search\nCtrl+wheel Zoom · Middle-drag or Alt+drag Pan\n\nEdit: select text or an image. Drag its centre handle to move.\nDrag the corner to resize; Shift allows free proportions.\nDouble-click text to edit. Delete removes the selection.\nText blocks are recognised geometrically. Ordinary nested text groups can be edited.\nToolbar rotation changes the view. Selection rotation is saved.\nInline text applies automatically. Esc finishes; Ctrl+Z undoes.","VinsPDF",MessageBoxButtons.OK,MessageBoxIcon.Information); },Keys.None));
         menu.Items.AddRange(new ToolStripItem[]{file,view,help}); MainMenuStrip=menu;
         bar.Renderer=renderer; bar.BackColor=BackColor; bar.ForeColor=ForeColor; bar.GripStyle=ToolStripGripStyle.Hidden; bar.Padding=new Padding(3,2,3,2); bar.AutoSize=false; bar.Height=30;
         menu.Items.Clear();
@@ -110,7 +111,7 @@ internal sealed partial class MainForm : DarkWindow {
         scope.DropDownItems.Add(Item("Current page",delegate { rotateAll=false; scope.Text="Current page"; },Keys.None));
         scope.DropDownItems.Add(Item("Whole document",delegate { rotateAll=true; scope.Text="Whole document"; },Keys.None)); scope.AutoSize=false; scope.Width=110;
         scope.BackColor=Color.FromArgb(12,12,12); scope.ForeColor=ForeColor; bar.Items.Add(scope); documentTools.Add(scope);
-        InstallEditorToolbar();InstallSearchToolbar();
+        InstallEditorToolbar();InstallSearchToolbar();InstallClipboard031();canvas.FinishTextRequested=FinishInline;
         var strip=new StatusStrip { Renderer=renderer,BackColor=BackColor,ForeColor=Color.FromArgb(176,185,197),SizingGrip=true };
         status.Spring=true; status.TextAlign=ContentAlignment.MiddleLeft; strip.Items.Add(status); strip.Items.Add(dimensions);
         documentLabel.Dock=DockStyle.Top; documentLabel.Height=35; documentLabel.Padding=new Padding(14,8,12,0); documentLabel.BackColor=Color.Black; documentLabel.ForeColor=ForeColor; documentLabel.Text="No document open"; documentLabel.AutoEllipsis=true;
@@ -128,7 +129,7 @@ internal sealed partial class MainForm : DarkWindow {
         DragEnter+=delegate(object s,DragEventArgs e) { if(e.Data.GetDataPresent(DataFormats.FileDrop)) e.Effect=DragDropEffects.Copy; };
         DragDrop+=delegate(object s,DragEventArgs e) { var paths=e.Data.GetData(DataFormats.FileDrop) as string[]; if(paths!=null)foreach(string path in paths){if(OpenInTab!=null)OpenInTab(path);else OpenFile(path);} };
         Shown+=delegate { TryDarkTitle(); Trace("window_shown_ms="+Startup.ElapsedMilliseconds); if(initialPath!=null) OpenFile(initialPath); else if(SnapshotPath!=null) BeginInvoke((Action)SaveSnapshot); };
-        FormClosed+=delegate {closing=true;generation++;DisposePalette();ClearUndoViews();worker.Stop();debounce.Dispose();ClearImages();};
+        FormClosed+=delegate {closing=true;generation++;DisposePalette();ClearUndoViews();worker.Stop();debounce.Dispose();inlineDebounce.Dispose();ClearImages();};
         Disposed+=delegate{closing=true;DisposePalette();};
         FormClosing+=delegate(object sender,FormClosingEventArgs e) { if(!approvedClose&&!ConfirmDiscard())e.Cancel=true; };
         VisibleChanged+=delegate{if(closing||IsDisposed||Disposing)return;documentVisible=Visible;worker.ClearIdle();if(Visible&&sizes!=null){RequestRender();RenderSecond();QueueThumbnails(generation);}SyncPaletteVisibility();};InstallLayout();InstallWheelRouter();EnableDocument(false);
@@ -178,6 +179,8 @@ internal sealed partial class MainForm : DarkWindow {
     void ChooseFile() { using(var d=new OpenFileDialog { Filter="PDF documents (*.pdf)|*.pdf",Title="Open PDF",CheckFileExists=true }) if(d.ShowDialog(this)==DialogResult.OK){if(OpenInTab!=null)OpenInTab(d.FileName);else OpenFile(d.FileName);} }
     void ClearImages() { imageEpoch++; foreach(var b in thumbs.Values)b.Dispose(); thumbs.Clear(); foreach(var b in previews.Values)b.Dispose(); previews.Clear(); previewOrder.Clear(); }
     void CloseDocument() {
+        documentProtected031=false;documentCanEdit031=documentCanCopy031=documentCanPrint031=true;
+        CancelInline();CancelEditorPreparation();
         if(overview!=null&&!overview.IsDisposed)overview.Close();uiHiddenLayers.Clear();uiLockedLayers.Clear();dirty=false;structurePending=false;ClearUndoViews(); savedOnce=false; editBusy=false; editorState=new EditState(); canvas.Editing=false; canvas.ClearObjects(); if(editToggle!=null)editToggle.Checked=false;
         generation++; viewVersion++; debounce.Stop(); worker.ClearPending(); worker.Command(delegate(PdfEngine e) { e.Close(); });
         navigator.SetPage(0,0);searchEpoch++;searchHits.Clear();activeHit=-1;canvas.SearchBoxes=canvas.ActiveSearchBoxes=new RectangleF[0];canvas.MarkGlyphs.Clear();canvas.MarkMode=false;if(markButton!=null)markButton.Checked=false;pageLabels=null;sizes=null; rotations=null; currentPath=null; ClearImages(); pages.Items.Clear(); canvas.ClearPage(); canvas.EmptyTitle="A clear view of your PDFs.";
@@ -188,20 +191,7 @@ internal sealed partial class MainForm : DarkWindow {
         if(!File.Exists(path)) { DarkMessage.Show(this,"That file is no longer available.","Open PDF"); return; }
         CloseDocument(); int token=generation; currentPath=path; openClock.Restart(); firstPaint=true;
         canvas.EmptyTitle="Opening your PDF…"; canvas.Invalidate(); documentLabel.Text=Path.GetFileName(path); status.Text="Opening document…";
-        worker.Command(delegate(PdfEngine e) {
-            try {
-                e.Open(path); SizeF[] result=(SizeF[])e.Sizes.Clone();string[] labels=e.PageLabels(); long ms=openClock.ElapsedMilliseconds;
-                Post(delegate {
-                    if(token!=generation)return;
-                    sizes=result;pageLabels=labels; rotations=new int[sizes.Length]; pageIndex=0;
-                    pages.BeginUpdate(); for(int i=0;i<sizes.Length;i++)pages.Items.Add("Page "+PageLabel(i)); pages.EndUpdate();
-                    pageTotal.Text="/ "+sizes.Length; Text=Path.GetFileName(path)+" — VinsPDF";
-                    documentLabel.Text=Path.GetFileName(path)+"    /    "+sizes.Length+" pages    /    "+(new FileInfo(path).Length/1000000.0).ToString("0.0")+" MB";
-                    EnableDocument(true); status.Text="Opened in "+ms+" ms · Drawing first page…"; Trace("open_ms="+ms);
-                    canvas.FitMode="page"; Navigate(0);
-                },null);
-            } catch(Exception ex) { string message=ex.Message; Post(delegate { if(token!=generation)return; CloseDocument(); status.Text=message; DarkMessage.Show(this,message,"Cannot open PDF",MessageBoxButtons.OK,MessageBoxIcon.Warning); },null); }
-        });
+        OpenPasswordAttempt031(path,null,token,false);
     }
     void Navigate(int index) {
         if(sizes==null || editBusy || !FinishInline())return; canvas.ClearObjects(); index=Math.Max(0,Math.Min(sizes.Length-1,index));
@@ -229,7 +219,7 @@ internal sealed partial class MainForm : DarkWindow {
         int token=generation,version=viewVersion,index=pageIndex,rotation=rotations[index];
         Rectangle canvasViewport=canvas.ClientRectangle;Rectangle page=canvas.PageRectangle,viewport=canvasViewport; viewport.Inflate(128,128); Rectangle area=Rectangle.Intersect(page,viewport);
         if(area.Width<1 || area.Height<1)return;
-        status.Text="Drawing page "+(index+1)+"…";
+        if(!preparingEditor)status.Text="Drawing page "+(index+1)+"…";
         worker.Render(delegate(PdfEngine e) {
             if(token!=generation || version!=viewVersion)return;
             var clock=Stopwatch.StartNew();
@@ -247,7 +237,7 @@ internal sealed partial class MainForm : DarkWindow {
                         if(!thumbs.ContainsKey(index) && rotation==0) { thumbs[index]=new Bitmap(bitmap,new Size(150,Math.Max(1,(int)(150.0*bitmap.Height/bitmap.Width)))); pages.Invalidate(); }
                     }
                     if(documentVisible&&thumbnailsEnabled){worker.ClearIdle();if(canvas.MarkGlyphs.Count==0)LoadMarkGlyphs();QueueNextPage(token,index);QueueThumbnails(token);}
-                    status.Text="Page "+(index+1)+" of "+sizes.Length+"  ·  "+elapsed+" ms  ·  "+(canvas.Editing?"Select / Pan · Double-click text to edit":"Ctrl+wheel to zoom / drag to pan");
+                    if(!preparingEditor)status.Text="Page "+(index+1)+" of "+sizes.Length+"  ·  "+elapsed+" ms  ·  "+(canvas.Editing?"Select / Pan · Double-click text to edit":"Ctrl+wheel to zoom / drag to pan");
                     if(firstPaint) { firstPaint=false; canvas.Update(); Trace("first_page_ms="+openClock.ElapsedMilliseconds); Trace("startup_to_page_ms="+Startup.ElapsedMilliseconds); QueueThumbnails(token); if(V029Directory!=null&&!V029Started){V029Started=true;Start029Test();}else if(V028Directory!=null&&!V028Started){V028Started=true;Start028Test();}else if(V027Directory!=null&&!V027Started){V027Started=true;Start027Test();}else if(V026Directory!=null&&!V026Started){V026Started=true;Start026Test();}else if(EditorTestDirectory!=null)StartEditorUITest(); else if(SelfTestDirectory!=null)StartSelfTest(); else if(SnapshotPath!=null) { testTimer=new Timer(); testTimer.Interval=3500; testTimer.Tick+=delegate { testTimer.Stop(); testTimer.Dispose(); SaveSnapshot(); }; testTimer.Start(); } }
                 },bitmap);
             } catch(OperationCanceledException) {} catch(Exception ex) { string message=ex.Message; Post(delegate { if(token==generation)status.Text="Could not render page: "+message; },null); }
@@ -288,6 +278,7 @@ internal sealed partial class MainForm : DarkWindow {
         if(selected)using(var pen=new Pen(Color.FromArgb(107,167,217),2))e.Graphics.DrawRectangle(pen,e.Bounds.X+2,e.Bounds.Y+2,e.Bounds.Width-5,e.Bounds.Height-5);
     }
     protected override bool ProcessCmdKey(ref Message msg,Keys key) {
+        var host=TopLevelControl as TabWindow;if(host!=null&&!host.IsActiveDocument031(this))return base.ProcessCmdKey(ref msg,key);
         if(key==Keys.F11){var shell=TopLevelControl as TabWindow;if(shell!=null)shell.ToggleFullScreen();return true;}if(key==(Keys.Control|Keys.F)){ShowSearch();return true;}if(key==Keys.F3||key==(Keys.Shift|Keys.F3)){NextSearch(key==Keys.F3?1:-1);return true;}if(InlineKey(key))return true;if(!canvas.Editing&&(canvas.Focused||secondCanvas.Focused)){var target=secondCanvas.Focused?secondCanvas:canvas;if(key==(Keys.Control|Keys.C)){target.CopyText();return true;}if(key==(Keys.Control|Keys.A)){target.SelectAllText();return true;}} if(inlineText!=null&&inlineText.Focused)return base.ProcessCmdKey(ref msg,key);
         if(EditorShortcut(key))return true;
         if(!pageBox.Focused) {

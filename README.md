@@ -2,16 +2,18 @@
 
 A compact dark Windows PDF viewer/editor. Windows 10/11 x64, .NET Framework 4.8.
 
-**[Download VinsPDF 0.30 — Windows installer](https://github.com/DangerousKitty666/VinsPDF/releases/download/v0.30/VinsPDF-Setup-0.30.exe)**
+**[Download VinsPDF 0.31 — Windows installer](https://github.com/DangerousKitty666/VinsPDF/releases/download/v0.31/VinsPDF-Setup-0.31.exe)**
 
-0.30 is the requested 0.3 update: nested text editing, formatting within the page, viewer text copying, stronger editable compression and compact UI improvements. Numbered 0.30 for correct upgrades from 0.29.1.
+0.31 improves automatic on-page text editing, list preservation, copy/cut/paste, print sizing, blank documents and merging windows into tabs. Password-protected documents now open with a password prompt.
 
 Setup installs shortcuts, PDF associations and an uninstaller. About > Check for updates downloads and verifies future installers, then updates in place. Choose the PDF default in Windows Default Apps.
 
 - Fast cached viewing, single/two-page layouts, F11 full screen and page labels.
-- Tabs with close buttons, tooltips and drag-out windows; compact thumbnail overview.
+- Tabs with close buttons, tooltips, drag-out/merge windows; compact thumbnail overview.
+- Blank A4/A3/Letter documents and editable text/image copy, cut and paste.
+- Password prompts with retry/cancel; encryption-preserving saves and PDF exports.
 - Search with highlighted results and navigation; a separate text highlighter.
-- Floating Select/Pan editor: text blocks, paragraph reflow, fonts/colour/alignment,
+- Floating Select/Pan editor: automatic text edits, preserved lists, fonts/colour/alignment,
   images, resizing, rotation, grid and named editor layers. Faster visual undo.
 - Organise thumbnails with Save as or deferred Save later; Combine, Extract and Print.
 - Reduced editable or flattened PDFs and image export, with standard DPI options.
@@ -27,6 +29,8 @@ Strong editable export reduces eligible opaque images at the selected DPI/qualit
 Run ./build.ps1 in PowerShell. It restores checksum-pinned PDFium and QPDF components and uses the Windows .NET Framework compiler. No Python or browser runtime is required. Build installer/VinsPDF.iss with Inno Setup 6.7.4 or compatible newer versions.
 
 The release workflow builds and runs PDF editing/installer checks before publication. Bump release.json, assembly and installer versions together. Existing releases are never overwritten. GitHub supplies source archives.
+
+Protected-document operations respect PDF permissions. Combining protected PDFs is not supported. Passwords are held only for the open session.
 
 PDF processing stays local. Only Check for updates contacts GitHub; documents are never uploaded. Test PDFs are synthetic. App and installer are unsigned.
 

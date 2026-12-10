@@ -10,7 +10,7 @@ internal sealed partial class MainForm {
   if(closing||IsDisposed||Disposing||HasPalette)return;
   var created=new EditorPalette();palette=created;
   created.Location=PointToScreen(new Point(Math.Max(0,Width-250),45));
-  created.SetStyle(textStyle);created.RestoreCanvasSettings(canvas);created.Mode(canvas.ToolMode);created.SetBusy(editBusy);
+  created.SetStyle(textStyle);created.RestoreCanvasSettings(canvas);created.Mode(canvas.ToolMode);created.SetBusy(editBusy||preparingEditor);
   created.Command+=delegate(string command){if(CurrentPalette(created))PaletteCommand(command);};
   created.Highlight.CheckedChanged+=delegate{if(!CurrentPalette(created))return;canvas.HighlightObjects=created.Highlight.Checked;canvas.Invalidate();};
   created.Lines.CheckedChanged+=delegate{if(!CurrentPalette(created)||!FinishInline())return;canvas.GroupLines=created.Lines.Checked;canvas.SetObjects(editorState,-1);};

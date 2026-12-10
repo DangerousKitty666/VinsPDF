@@ -1,27 +1,31 @@
-VinsPDF 0.30 (the 0.3 update) — 22 November 2026
+VinsPDF 0.31 - 10 December 2026
 
-- Select and edit text inside ordinary nested PDF groups, including independently
-  editing repeated groups. Preparation happens on entering editing, not opening.
-- Edit directly in the on-page border with mixed font weights, sizes and colours.
-  Font controls apply to selected text; single-line text no longer wraps on entry.
-- Select and copy PDF text without entering the editor.
-- Page overview fits three columns and three rows at its default size.
-- Smaller colour control without the red underline; Layout moved after Width.
-- Restore standard Windows snap/resize styles while retaining the dark title bar.
-- Strong editable compression downsamples eligible images with adjustable DPI and
-  JPEG quality. Lossless Fast and Thorough options remain available.
-- Preserve the editing-panel close/crash fixes from 0.29.1.
-- Prevent missing letters when saving documents with multiple embedded subsets
-  of the same font; preserve displayed text/path colours on regenerated pages.
-- Keep separate bullet items out of paragraph groups and infer normal line gaps.
-- F11 restores the snapped window position and size.
+Install VinsPDF-Setup-0.31.exe, or use About > Check for updates.
 
-Ordinary groups are supported. Transparency/reference groups and inline-image
-streams remain untouched. Unavailable PDF fonts use an installed substitute.
-Regenerating an edited page can slightly change glyph spacing. The HTM document
-was checked for text/colour preservation, save/reopen and unchanged other pages;
-exact font metrics and kerning are not guaranteed.
-Strong compression changes image quality, while keeping text and vectors editable.
+- Text editing preserves list items, explicit line breaks, hanging indents and
+  mixed formatting. Text changes apply automatically; no Apply button is needed.
+- Clearer on-page text borders with padding, a compact formatting panel, and
+  working font, colour, alignment and spacing controls for selected text.
+- One undo step per finished text-editing session, with the view kept in place.
+  Repeated edits remain searchable and copyable before saving.
+- Faster preparation of nested CAD text, a Preparing editor indicator, and
+  improved grouping of headings and independent table cells.
+- Print fits the printer's printable area and selects orientation for each page,
+  avoiding the previous extra margins that made the document too small.
+- New blank documents: A4, A3 or Letter, portrait/landscape, 1-100 pages (Ctrl+N).
+- Copy/cut/paste editable text and images, including between documents. Embedded
+  font resources remain independent, preventing corrupted pasted characters.
+- Drag tabs between VinsPDF windows, or use Tools > Merge all windows here.
+  Unsaved text and undo history remain with each document.
+- Open password-protected PDFs with a masked password prompt and retry/cancel.
+  Save, page organisation and PDF exports retain their password protection.
+  Document copying, editing and printing permissions are respected.
 
-Numbered 0.30 so existing installations recognise it as newer than 0.29.1.
-Install VinsPDF-Setup-0.30.exe, or use About > Check for updates.
+Validated with the A013 drawing and 213-page HTM document, list/formatting and
+clipboard fixtures, encrypted PDFs, print-layout checks and installer tests.
+Original user documents are unchanged and are not included in the repository.
+
+PDF text structure is inferred; OCR is not included. Unavailable fonts use an
+installed substitute and regenerated pages can have small spacing differences.
+Combining protected PDFs is not supported in this version. Passwords are kept
+only for the open session, not saved in settings or sent to GitHub.

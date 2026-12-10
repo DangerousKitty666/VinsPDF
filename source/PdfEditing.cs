@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Imaging;
@@ -9,7 +9,8 @@ using System.Linq;
 
 namespace VinsPDF {
 internal sealed class EditObject {
-    public List<TextRun> Runs;public string BlockKey;public bool IsParagraph;public TextStyle Style;public int Id,Kind;public string Layer;public bool Locked;
+    internal List<RectangleF> Separators;
+    public RichBlock031 RichBlock;public List<TextRun> Runs;public string BlockKey;public bool IsParagraph;public TextStyle Style;public int Id,Kind;public string Layer;public bool Locked;
     public RectangleF Bounds;
     public string Text;
     public string GroupKey,LineText;
@@ -43,7 +44,7 @@ internal sealed partial class PdfEngine {
         }
         Check(Native.FPDFPage_GenerateContent(page)!=0,"Unable to generate edited page content.");
     }
-    void Commit(int index,Action back,Action forward) {
+    void Commit(int index,Action back,Action forward) {RequireModify031();
         // Render edited native objects directly. Generate content only at save;
         // repeated regeneration can reorder content across original PDF streams.
         RenderCache.Clear(this); pinned.Add(index); forward();
@@ -57,19 +58,19 @@ internal sealed partial class PdfEngine {
     public EditState GetObjects(int index) {
         EnsureEditableGroups();
         var result=new EditState { CanUndo=undo.Count>0,CanRedo=redo.Count>0 };
-        IntPtr page=Page(index),textPage=Native.FPDFText_LoadPage(page);
-        var textObjects=new Dictionary<IntPtr,EditObject>();var decorations=new Dictionary<string,List<int>>();
+        IntPtr page=Page(index),textPage=LoadActiveTextPage031(page);
+        var textObjects=new Dictionary<IntPtr,EditObject>();var decorations=new Dictionary<string,List<int>>();var separators=new List<RectangleF>();
         try {
             int count=Native.FPDFPage_CountObjects(page);
             for(int i=0;i<count;i++) {
                 IntPtr obj=Native.FPDFPage_GetObject(page,i); int kind=Native.FPDFPageObj_GetType(obj),active;
-                if(kind==2){int on;if(Native.FPDFPageObj_GetIsActive(obj,out on)!=0&&on!=0){string key=FindMarkName(obj,"VinsPDF.Decoration.");if(key!=null){key=key.Substring("VinsPDF.Decoration.".Length);if(!decorations.ContainsKey(key))decorations[key]=new List<int>();decorations[key].Add(i);}}continue;}
+                if(kind==2){int on;if(Native.FPDFPageObj_GetIsActive(obj,out on)!=0&&on!=0){string key=FindMarkName(obj,"VinsPDF.Decoration.");if(key!=null){key=key.Substring("VinsPDF.Decoration.".Length);if(!decorations.ContainsKey(key))decorations[key]=new List<int>();decorations[key].Add(i);}else ReadTextSeparators(page,obj,separators);}continue;}
                 if((kind!=1 && kind!=3) || Native.FPDFPageObj_GetIsActive(obj,out active)==0 || active==0)continue;
                 float l,b,r,t; if(Native.FPDFPageObj_GetBounds(obj,out l,out b,out r,out t)==0)continue;
                 PointF a=ToDisplay(page,l,b),z=ToDisplay(page,r,t);
                 var item=new EditObject { Id=i,Kind=kind,Bounds=RectangleF.FromLTRB(Math.Min(a.X,z.X),Math.Min(a.Y,z.Y),Math.Max(a.X,z.X),Math.Max(a.Y,z.Y)),Text="" };
                 if(kind==1) {
-                    textObjects[obj]=item;item.Style=ReadStyle(obj);item.BlockKey=FindMarkName(obj,"VinsPDF.Block.");
+                    textObjects[obj]=item;item.Style=ReadStyle(obj);item.BlockKey=FindMarkName(obj,"VinsPDF.Block.");item.RichBlock=ReadRichBlock031(page,obj);
                     for(uint markIndex=0;markIndex<Native.FPDFPageObj_CountMarks(obj);markIndex++){IntPtr mark=Native.FPDFPageObj_GetMark(obj,markIndex);uint length;Native.FPDFPageObjMark_GetName(mark,IntPtr.Zero,0,out length);if(length>2 && length<2048){IntPtr buffer=Marshal.AllocHGlobal((int)length);try{if(Native.FPDFPageObjMark_GetName(mark,buffer,length,out length)!=0){string name=Marshal.PtrToStringUni(buffer);if(name!=null&&name.StartsWith("VinsPDF.Line.")){item.GroupKey=name;uint required;Native.FPDFPageObjMark_GetParamStringValue(mark,"FragmentText",IntPtr.Zero,0,out required);if(required>2 && required<2000000){IntPtr textBuffer=Marshal.AllocHGlobal((int)required);try{if(Native.FPDFPageObjMark_GetParamStringValue(mark,"FragmentText",textBuffer,required,out required)!=0){try{item.LineText=Encoding.UTF8.GetString(Convert.FromBase64String(Marshal.PtrToStringUni(textBuffer)));}catch(FormatException){}}}finally{Marshal.FreeHGlobal(textBuffer);}}}}}finally{Marshal.FreeHGlobal(buffer);}}}
                     Native.FPDFTextObj_GetFontSize(obj,out item.FontSize);
                     Native.Matrix matrix; if(Native.FPDFPageObj_GetMatrix(obj,out matrix)!=0) { item.DisplayFontSize=(float)Math.Sqrt(matrix.C*matrix.C+matrix.D*matrix.D)*item.FontSize; PointF p1=ToDisplay(page,matrix.E,matrix.F),p2=ToDisplay(page,matrix.E+matrix.A,matrix.F+matrix.B); item.BaselineY=p1.Y;item.BaselineX=p1.X; item.Angle=(float)(Math.Atan2((p2.Y-p1.Y)*Sizes[index].Height,(p2.X-p1.X)*Sizes[index].Width)*180/Math.PI); }
@@ -79,8 +80,11 @@ internal sealed partial class PdfEngine {
                 }
                 if(kind==1&&item.Style==null)item.Style=ImportedStyle(obj,item.DisplayFontSize,item.Color);
                 if(kind==1){if(item.LineText!=null)item.Text=item.LineText;else if(item.Text.Length==0 && item.Bounds.Height<.00001f)item.Text=" ";}
-                item.Layer=ObjectLayer(obj);item.Locked=lockedLayers.Contains(LayerKey(index,item.Layer));result.Objects.Add(item);
+                item.Separators=separators;item.Layer=ObjectLayer(obj);item.Locked=lockedLayers.Contains(LayerKey(index,item.Layer));result.Objects.Add(item);
             }
+            // A partial object copy/deletion must not resurrect the original
+            // logical block's missing words through retained metadata.
+            foreach(var block in result.Objects.Where(o=>o.Kind==1&&o.BlockKey!=null).GroupBy(o=>o.BlockKey))foreach(var item in block)if(item.RichBlock!=null&&item.RichBlock.ObjectCount!=block.Count())item.RichBlock=null;
             var source=new StringBuilder();int chars=Native.FPDFText_CountChars(textPage);
             if(chars<2000000)for(int charIndex=0;charIndex<chars;charIndex++){uint code=Native.FPDFText_GetUnicode(textPage,charIndex);if(code==0||code>0x10ffff||(code>=0xd800&&code<=0xdfff))continue;int start=source.Length;source.Append(code==160?" ":char.ConvertFromUtf32((int)code));EditObject item;if(textObjects.TryGetValue(Native.FPDFText_GetTextObject(textPage,charIndex),out item)){if(item.TextStart<0)item.TextStart=start;item.TextEnd=source.Length;}}
             foreach(var group in textObjects.Values.Where(o=>o.GroupKey!=null).GroupBy(o=>o.GroupKey)){List<int> ids;if(decorations.TryGetValue(group.Key,out ids)){var first=group.First();first.Members=first.Ids.Concat(ids).ToArray();}}
@@ -156,6 +160,7 @@ internal sealed partial class PdfEngine {
     }
     public void DeleteObject(int index,int id) { IntPtr obj=ObjectAt(index,id); Commit(index,delegate { Native.FPDFPageObj_SetIsActive(obj,1); },delegate { Native.FPDFPageObj_SetIsActive(obj,0); }); }
     public void SaveCopy(string target) {
+        string password=PasswordText031();
         // Serialize before touching the destination. File.Replace is atomic on local NTFS.
         target=Path.GetFullPath(target); string temp=Path.Combine(Path.GetDirectoryName(target),"."+Path.GetFileName(target)+"."+Guid.NewGuid().ToString("N")+".tmp");
         bool serialized=false;
@@ -170,8 +175,8 @@ internal sealed partial class PdfEngine {
             }
             Close();
             try { if(File.Exists(target))File.Replace(temp,target,null); else File.Move(temp,target); }
-            catch { Open(temp); throw new IOException("Could not replace the destination. Your edited document remains open; use Save As to choose another location. Recovery copy: "+temp); }
-            Open(target);
+            catch { Open(temp,password); throw new IOException("Could not replace the destination. Your edited document remains open; use Save As to choose another location. Recovery copy: "+temp); }
+            Open(target,password);
         } catch { if(!serialized && File.Exists(temp))File.Delete(temp); throw; }
     }
 }

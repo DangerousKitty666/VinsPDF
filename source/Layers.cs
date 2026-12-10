@@ -21,7 +21,17 @@ internal sealed partial class PdfEngine {
 internal static partial class Native {[DllImport("pdfium.dll")]internal static extern int FPDFPageObj_RemoveMark(IntPtr obj,IntPtr mark);}
 internal sealed partial class MainForm {
  readonly HashSet<string> uiHiddenLayers=new HashSet<string>(),uiLockedLayers=new HashSet<string>();
- void RefreshLayers(){if(closing||!HasPalette||!canvas.Editing||sizes==null)return;EditorPalette target=palette;int token=generation,index=pageIndex;worker.Command(delegate(PdfEngine e){var names=e.Layers(index);Post(delegate{if(token!=generation||index!=pageIndex||!CurrentPalette(target))return;string selected=palette.LayerList.SelectedItem as string;palette.SetLayers(names,selected,!uiHiddenLayers.Contains(index+":"+selected),uiLockedLayers.Contains(index+":"+selected));},null);});}
+ void RefreshLayers(){
+  if(closing||preparingEditor||!HasPalette||!canvas.Editing||sizes==null)return;
+  EditorPalette target=palette;int token=generation,index=pageIndex,request=editorLoadRequest;
+  worker.Command(delegate(PdfEngine e){
+   if(token!=generation||request!=editorLoadRequest||index>=e.Count)return;
+   try{var names=e.Layers(index);Post(delegate{
+    if(token!=generation||request!=editorLoadRequest||index!=pageIndex||!canvas.Editing||!CurrentPalette(target))return;
+    string selected=target.LayerList.SelectedItem as string;target.SetLayers(names,selected,!uiHiddenLayers.Contains(index+":"+selected),uiLockedLayers.Contains(index+":"+selected));
+   },null);}catch(Exception ex){string message=ex.Message;Post(delegate{if(token==generation&&request==editorLoadRequest&&canvas.Editing&&!preparingEditor)status.Text="Could not read layers: "+message;},null);}
+  });
+ }
  void LayerCommand(string command){string name=palette.LayerList.SelectedItem as string,key=pageIndex+":"+name;var selected=canvas.CombinedSelection();if(command=="layerselect"){palette.LayerName.Text=name??"Layer 1";palette.SetLayerFlags(!uiHiddenLayers.Contains(key),uiLockedLayers.Contains(key));return;}
  if(command=="layerassign"||command=="layerremove"){if(selected==null)return;string target=command=="layerremove"?"Ungrouped":palette.LayerName.Text;ApplyEdit(delegate(PdfEngine e){e.AssignLayer(pageIndex,selected.Ids,target);return selected.Id;});return;}
  if(name==null)return;if(command=="layerrename"){string value=palette.LayerName.Text;ApplyEdit(delegate(PdfEngine e){e.RenameLayer(pageIndex,name,value);return -1;});return;}
